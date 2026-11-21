@@ -402,6 +402,7 @@ def create_analyzer_engine() -> AnalyzerEngine:
     zip_recognizer = PatternRecognizer(
         supported_entity="ZIPCODE",
         name="zip",
+        # Disables Presidio's default IGNORECASE flag.
         global_regex_flags=re.DOTALL | re.MULTILINE,
         patterns=[
             ## detects 5 digit zip code, following a state abb
