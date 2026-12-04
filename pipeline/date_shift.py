@@ -1,5 +1,4 @@
-"""Shift dates in report text by the same number of days the DICOM engine uses.
-"""
+"""Shift dates in report text by the same number of days the DICOM engine uses."""
 
 import re
 import xml.etree.ElementTree as ET
@@ -7,10 +6,18 @@ from datetime import date, datetime, timedelta
 from dateutil import parser as date_parser
 
 _STYLES = (
-    "%m/%d/%Y", "%m-%d-%Y", "%Y-%m-%d",
-    "%B %d, %Y", "%b %d, %Y", "%b. %d, %Y",
-    "%B %d %Y", "%b %d %Y", "%b. %d %Y",
-    "%d %B %Y", "%d %b %Y", "%d-%b-%Y",
+    "%m/%d/%Y",
+    "%m-%d-%Y",
+    "%Y-%m-%d",
+    "%B %d, %Y",
+    "%b %d, %Y",
+    "%b. %d, %Y",
+    "%B %d %Y",
+    "%b %d %Y",
+    "%b. %d %Y",
+    "%d %B %Y",
+    "%d %b %Y",
+    "%d-%b-%Y",
 )
 
 

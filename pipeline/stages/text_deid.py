@@ -263,7 +263,7 @@ US_STATES_TO_KEEP = {
 
 def _subtract(start, end, spans):
     pieces = [(start, end)]
-    for s, e, _ in spans: 
+    for s, e, _ in spans:
         pieces = [
             (left, right)
             for left, right in pieces
@@ -271,6 +271,7 @@ def _subtract(start, end, spans):
             if left < right
         ]
     return pieces
+
 
 def create_nlp_engine() -> NlpEngine:
     if getattr(sys, "frozen", False):
@@ -582,6 +583,7 @@ def scrub(
         "URL": OperatorConfig("replace", {"new_value": "[ALPHANUMERICID]"}),
     }
     if date_shift_days is not None:
+
         def shift(detected: str) -> str:
             return shift_date(detected, date_shift_days) or "[DATE]"
 
@@ -743,7 +745,7 @@ def scrub(
         protected_results = []
         for result in filtered:
             for start, end in _subtract(result.start, result.end, spans):
-                if re.search(r"\w", text[start:end]): #skip bare whitespace gaps
+                if re.search(r"\w", text[start:end]):  # skip bare whitespace gaps
                     protected_results.append(
                         RecognizerResult(result.entity_type, start, end, result.score)
                     )
@@ -819,8 +821,7 @@ class PresidioTextDeid(TextDeidStage):
                 )
             self.linker_data = linker_data
 
-        df = pd.read_excel(
-            input_file, header=0, dtype=str, keep_default_na=False)
+        df = pd.read_excel(input_file, header=0, dtype=str, keep_default_na=False)
         linked_reports = None
         lookup = None
         if self.linker_data is not None:

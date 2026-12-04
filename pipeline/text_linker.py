@@ -1,5 +1,4 @@
-"""Make text de-id consistent with the DICOM de-id by using the linker as a dictionary.
-"""
+"""Make text de-id consistent with the DICOM de-id by using the linker as a dictionary."""
 
 import re
 from dataclasses import dataclass, field
@@ -148,7 +147,9 @@ def link_reports(reports: pd.DataFrame, lookup: LinkerLookup) -> list[LinkedRepo
         resolved: dict[str, str] = {}
         total = 0
         # Resolve IDs/accessions first so a name column can use the patient's name.
-        for column, name in sorted(id_columns, key=lambda item: item[1] == "PatientName"):
+        for column, name in sorted(
+            id_columns, key=lambda item: item[1] == "PatientName"
+        ):
             value = str(row[column]).strip()
             if not value:
                 continue
@@ -158,7 +159,9 @@ def link_reports(reports: pd.DataFrame, lookup: LinkerLookup) -> list[LinkedRepo
                 for column_id, id_name in id_columns:
                     if id_name != "PatientID" or column_id not in resolved:
                         continue
-                    names = lookup.name_by_id.get(str(row[column_id]).strip().casefold())
+                    names = lookup.name_by_id.get(
+                        str(row[column_id]).strip().casefold()
+                    )
                     if names and len(names) == 1:
                         replacement = next(iter(names))[1]
                         break
