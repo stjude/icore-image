@@ -39,6 +39,10 @@ class PipelineContext:
     # Stage-2 (Image de-id) outputs
     images_saved: int = 0
     images_quarantined: int = 0
+    # Generated image-deid linker, available to downstream text de-id.
+    linker_file: str | None = None
+    # Run-wide DATEINC (days) from the anonymizer script, so text dates can match.
+    date_shift_days: int | None = None
 
     # Stage-3 (Text de-id) input + outputs
     text_input_file: str | None = None
