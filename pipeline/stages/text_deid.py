@@ -800,7 +800,7 @@ class PresidioTextDeid(TextDeidStage):
 
         self.linker_data = None
         if ctx.linker_file is not None:
-            linker_data = pd.read_excel(
+            linker_data = pd.read_csv(
                 ctx.linker_file, dtype=str, keep_default_na=False
             )
             required_columns = {

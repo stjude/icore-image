@@ -560,12 +560,15 @@ class ImageDeidExecutor(ImageDeidStage):
         if self.sc_pdf_output_dir:
             _move_sc_pdf_out_of_quarantine(quarantine_dir, self.sc_pdf_output_dir)
 
-        wrote_linker = os.path.isfile(os.path.join(ctx.output_dir, "linker.csv"))
+        # Keep a CSV copy of this run's linker for text de-id before the audit
+        # collection converts and removes it. Only a linker written in this run
+        # is used, so a leftover file in a reused appdata folder is ignored.
+        engine_linker = os.path.join(ctx.output_dir, "linker.csv")
+        ctx.linker_file = None
+        if os.path.isfile(engine_linker):
+            ctx.linker_file = os.path.join(ctx.appdata_dir, "linker.csv")
+            shutil.copyfile(engine_linker, ctx.linker_file)
         _collect_engine_audit_files(ctx.output_dir, ctx.appdata_dir)
-        linker_file = os.path.join(ctx.appdata_dir, "linker.xlsx")
-        ctx.linker_file = (
-            linker_file if wrote_linker and os.path.isfile(linker_file) else None
-        )
 
         # Render per-series QC preview thumbnails from the de-identified output.
         _generate_series_thumbnails(ctx.output_dir, ctx.appdata_dir)
