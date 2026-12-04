@@ -263,7 +263,7 @@ US_STATES_TO_KEEP = {
 
 def _subtract(start, end, spans):
     pieces = [(start, end)]
-    for s, e, _ in spans:
+    for s, e, _ in spans: 
         pieces = [
             (left, right)
             for left, right in pieces
