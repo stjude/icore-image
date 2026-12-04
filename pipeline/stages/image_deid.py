@@ -511,6 +511,8 @@ class ImageDeidExecutor(ImageDeidStage):
         )
         if processed_anonymizer_script is not None:
             anonymizer_script = processed_anonymizer_script
+        # If the anonymizer script contains a date-shifting action, parse it and
+        # store the number of days to shift in the context for use by later stages.
         ctx.date_shift_days = parse_date_shift_days(anonymizer_script)
 
         # If a gather stage merged a query-derived filter into ``ctx``, use

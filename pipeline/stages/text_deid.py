@@ -4,7 +4,7 @@ import re
 import string
 import sys
 from abc import ABC
-from typing import Any, cast
+from typing import Any
 
 import pandas as pd
 from presidio_analyzer import (
@@ -758,7 +758,7 @@ def scrub(
         filtered = sorted(protected_results, key=lambda x: x.start)
         anonymized = anonymizer.anonymize(
             text=text,
-            analyzer_results=cast(list[RecognizerResult], filtered),
+            analyzer_results=filtered,
             operators=cell_operators,
         )
         results.append(anonymized.text)
@@ -800,9 +800,7 @@ class PresidioTextDeid(TextDeidStage):
 
         self.linker_data = None
         if ctx.linker_file is not None:
-            linker_data = pd.read_csv(
-                ctx.linker_file, dtype=str, keep_default_na=False
-            )
+            linker_data = pd.read_csv(ctx.linker_file, dtype=str, keep_default_na=False)
             required_columns = {
                 "Original PatientName",
                 "Deidentified PatientName",
