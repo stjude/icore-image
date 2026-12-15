@@ -12,6 +12,7 @@ from pydicom.pixels import apply_modality_lut, apply_voi_lut, convert_color_spac
 
 from pipeline.base import PipelineStage
 from pipeline.context import PipelineContext
+from pipeline.date_shift import parse_date_shift_days
 from utils import (
     combine_filters,
     csv_string_to_xlsx,
@@ -510,6 +511,9 @@ class ImageDeidExecutor(ImageDeidStage):
         )
         if processed_anonymizer_script is not None:
             anonymizer_script = processed_anonymizer_script
+        # If the anonymizer script contains a date-shifting action, parse it and
+        # store the number of days to shift in the context for use by later stages.
+        ctx.date_shift_days = parse_date_shift_days(anonymizer_script)
 
         # If a gather stage merged a query-derived filter into ``ctx``, use
         # that as the base filter instead of the one passed at construction.
@@ -558,6 +562,14 @@ class ImageDeidExecutor(ImageDeidStage):
         if self.sc_pdf_output_dir:
             _move_sc_pdf_out_of_quarantine(quarantine_dir, self.sc_pdf_output_dir)
 
+        # Keep a CSV copy of this run's linker for text de-id before the audit
+        # collection converts and removes it. Only a linker written in this run
+        # is used, so a leftover file in a reused appdata folder is ignored.
+        engine_linker = os.path.join(ctx.output_dir, "linker.csv")
+        ctx.linker_file = None
+        if os.path.isfile(engine_linker):
+            ctx.linker_file = os.path.join(ctx.appdata_dir, "linker.csv")
+            shutil.copyfile(engine_linker, ctx.linker_file)
         _collect_engine_audit_files(ctx.output_dir, ctx.appdata_dir)
 
         # Render per-series QC preview thumbnails from the de-identified output.

@@ -4,7 +4,7 @@ import re
 import string
 import sys
 from abc import ABC
-from typing import Any, cast
+from typing import Any
 
 import pandas as pd
 from presidio_analyzer import (
@@ -18,6 +18,13 @@ from presidio_anonymizer.entities import OperatorConfig, RecognizerResult
 
 from pipeline.base import PipelineStage
 from pipeline.context import PipelineContext
+from pipeline.date_shift import shift_date
+from pipeline.text_linker import (
+    LinkerLookup,
+    build_lookup,
+    link_reports,
+    replacement_spans,
+)
 
 logging.getLogger("presidio-analyzer").setLevel(logging.ERROR)
 logging.getLogger("presidio-anonymizer").setLevel(logging.ERROR)
@@ -252,6 +259,18 @@ US_STATES_TO_KEEP = {
     "wisconsin",
     "wyoming",
 } | {s.lower() for s in US_STATE_ABBREVIATIONS.split("|")} - {"dc", "pr"}
+
+
+def _subtract(start, end, spans):
+    pieces = [(start, end)]
+    for s, e, _ in spans:
+        pieces = [
+            (left, right)
+            for left, right in pieces
+            for left, right in ((left, min(right, s)), (max(left, e), right))
+            if left < right
+        ]
+    return pieces
 
 
 def create_nlp_engine() -> NlpEngine:
@@ -521,6 +540,8 @@ def scrub(
     anonymizer: AnonymizerEngine,
     medical_preserve: set[str],
     progress_callback=None,
+    linker_lookup: LinkerLookup | None = None,
+    date_shift_days: int | None = None,
 ) -> list[str]:
     entities = [
         "PERSON",
@@ -561,6 +582,14 @@ def scrub(
         "ZIPCODE": OperatorConfig("replace", {"new_value": "[ADDRESS]"}),
         "URL": OperatorConfig("replace", {"new_value": "[ALPHANUMERICID]"}),
     }
+    if date_shift_days is not None:
+
+        def shift(detected: str) -> str:
+            return shift_date(detected, date_shift_days) or "[DATE]"
+
+        shift_operator = OperatorConfig("custom", {"lambda": shift})
+        operators["DATE_TIME"] = shift_operator
+        operators["DATEPATTERN"] = shift_operator
 
     age_under_90 = re.compile(
         r"\b([1-8]?\d)\s*[-\s]*(year|yr)s?[-\s]*old\b", re.IGNORECASE
@@ -588,7 +617,7 @@ def scrub(
     )
 
     results = []
-    for _, text_item in enumerate(data):
+    for text_item in data:
         if progress_callback:
             progress_callback()
         text = str(text_item) if text_item is not None else ""
@@ -711,11 +740,26 @@ def scrub(
 
             filtered.append(result)
 
-        filtered = sorted(filtered, key=lambda x: x.start)
+        spans = replacement_spans(text, linker_lookup) if linker_lookup else []
+        cell_operators = dict(operators)
+        protected_results = []
+        for result in filtered:
+            for start, end in _subtract(result.start, result.end, spans):
+                if re.search(r"\w", text[start:end]):  # skip bare whitespace gaps
+                    protected_results.append(
+                        RecognizerResult(result.entity_type, start, end, result.score)
+                    )
+        for i, (start, end, replacement) in enumerate(spans):
+            entity = f"LINKER_{i}"
+            cell_operators[entity] = OperatorConfig(
+                "replace", {"new_value": replacement}
+            )
+            protected_results.append(RecognizerResult(entity, start, end, 1.0))
+        filtered = sorted(protected_results, key=lambda x: x.start)
         anonymized = anonymizer.anonymize(
             text=text,
-            analyzer_results=cast(list[RecognizerResult], filtered),
-            operators=operators,
+            analyzer_results=filtered,
+            operators=cell_operators,
         )
         results.append(anonymized.text)
 
@@ -742,6 +786,7 @@ class PresidioTextDeid(TextDeidStage):
         self.to_remove_list = to_remove_list
         self.columns_to_drop = columns_to_drop
         self.columns_to_deid = columns_to_deid
+        self.linker_data: pd.DataFrame | None = None
 
     def execute(self, ctx: PipelineContext) -> None:
         input_file = ctx.text_input_file
@@ -753,7 +798,43 @@ class PresidioTextDeid(TextDeidStage):
 
         logging.info(f"NLM-Matched Deidentification: {input_file}")
 
-        df = pd.read_excel(input_file, header=0)
+        self.linker_data = None
+        if ctx.linker_file is not None:
+            linker_data = pd.read_csv(ctx.linker_file, dtype=str, keep_default_na=False)
+            required_columns = {
+                "Original PatientName",
+                "Deidentified PatientName",
+                "Original AccessionNumber",
+                "Deidentified AccessionNumber",
+            }
+            missing_columns = required_columns.difference(linker_data.columns)
+            for prefix in ("Original", "Deidentified"):
+                alternatives = {f"{prefix} PatientID", f"{prefix} MRN"}
+                if not alternatives.intersection(linker_data.columns):
+                    missing_columns.add(f"{prefix} PatientID or {prefix} MRN")
+            if missing_columns:
+                raise ValueError(
+                    "Linker is missing required columns: "
+                    + ", ".join(sorted(missing_columns))
+                )
+            self.linker_data = linker_data
+
+        df = pd.read_excel(input_file, header=0, dtype=str, keep_default_na=False)
+        linked_reports = None
+        lookup = None
+        if self.linker_data is not None:
+            lookup = build_lookup(self.linker_data)
+            linked_reports = link_reports(df, lookup)
+            os.makedirs(ctx.appdata_dir, exist_ok=True)
+            pd.DataFrame(
+                {
+                    # report_excel_row assumes the header is on Excel row 1 (data starts on row 2)
+                    "report_excel_row": range(2, len(df) + 2),
+                    "status": [report.status for report in linked_reports],
+                }
+            ).to_csv(
+                os.path.join(ctx.appdata_dir, "report_link_status.csv"), index=False
+            )
 
         if self.columns_to_drop:
             df = df.drop(columns=self.columns_to_drop, errors="ignore")
@@ -797,7 +878,20 @@ class PresidioTextDeid(TextDeidStage):
                 anonymizer,
                 medical_preserve,
                 progress_callback=on_cell,
+                linker_lookup=lookup,
+                date_shift_days=ctx.date_shift_days,
             )
+
+        if linked_reports is not None:
+            for column in result_df.columns:
+                values = result_df[column].tolist()
+                changed = False
+                for i, report in enumerate(linked_reports):
+                    if column in report.columns:
+                        values[i] = report.columns[column]
+                        changed = True
+                if changed:
+                    result_df[column] = values
 
         os.makedirs(ctx.output_dir, exist_ok=True)
         output_file = os.path.join(ctx.output_dir, "output.xlsx")
