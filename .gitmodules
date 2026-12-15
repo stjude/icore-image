@@ -1,3 +1,6 @@
 [submodule "dicom-deid-rs"]
 	path = dicom-deid-rs
 	url = git@github.com:innolitics/dicom-deid-rs.git
+[submodule "packages/dicom-viewer"]
+	path = packages/dicom-viewer
+	url = https://github.com/stjude/dicom-viewer
