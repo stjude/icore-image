@@ -37,11 +37,35 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Set up Rust
-        run: rustup toolchain install stable
+      # dicom-deid-rs only changes when its submodule commit does.
+      - name: Get dicom-deid-rs commit
+        id: deid-rs
+        run: echo "sha=$(git rev-parse HEAD:dicom-deid-rs)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache dicom-deid-rs binary
+        id: deid-rs-cache
+        uses: actions/cache@v4
+        with:
+          path: dicom-deid-rs/target/release/dicom-deid-rs
+          key: dicom-deid-rs-${{ runner.os }}-${{ runner.arch }}-${{ steps.deid-rs.outputs.sha }}
+
+      - name: Build dicom-deid-rs
+        if: steps.deid-rs-cache.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install stable
+          make dicom-deid-rs
+
+      # The Makefile pins these versions and skips the download if present.
+      - name: Cache DCMTK and rclone
+        uses: actions/cache@v4
+        with:
+          path: |
+            dcmtk
+            rclone
+          key: external-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Makefile') }}
 
       - name: Install dependencies
-        run: make deps external-deps
+        run: make deps-python deps-electron external-deps
 
       - name: Run tests
         run: make test
