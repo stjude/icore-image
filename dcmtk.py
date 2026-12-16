@@ -379,7 +379,8 @@ def _signal_storescp(process, sig):
             os.killpg(process.pid, sig)  # listener + per-association children
         else:
             process.send_signal(sig)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):
+        # macOS raises EPERM, not ESRCH, when only zombies remain in the group.
         pass
 
 

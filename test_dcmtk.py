@@ -505,6 +505,14 @@ def test_start_stop_storescp():
     ]
 
 
+def test_stop_storescp_tolerates_zombie_process_group():
+    """macOS raises PermissionError when only zombies remain in the group."""
+    mock_process = mock.Mock(pid=4321)
+    with mock.patch("os.killpg", side_effect=[None, PermissionError]) as mock_killpg:
+        stop_storescp(mock_process)
+    assert mock_killpg.call_count == 2
+
+
 def test_stop_storescp_stops_forked_association_children(tmp_path):
     """A forked child serving an open association must not outlive stop_storescp."""
     import socket
