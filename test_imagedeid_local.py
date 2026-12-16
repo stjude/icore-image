@@ -1,5 +1,4 @@
 import logging
-import time
 
 import numpy as np
 import pandas as pd
@@ -85,8 +84,6 @@ def test_imagedeid_local(input_dir, output_dir, appdata_dir):
         ds.InstanceNumber = i + 1
         filepath = input_dir / f"f{i + 1:03d}.dcm"
         ds.save_as(str(filepath), write_like_original=False)
-
-    time.sleep(2)
 
     anonymizer_script = """<script>
 <e en="T" t="00100010" n="PatientName">@empty()</e>
@@ -251,8 +248,6 @@ def test_imagedeid_local_pixel(input_dir, output_dir, appdata_dir):
         filepath = input_dir / f"f{i + 1:03d}.dcm"
         ds.save_as(str(filepath), write_like_original=False)
 
-    time.sleep(2)
-
     anonymizer_script = """<script>
 <e en="T" t="00100010" n="PatientName">@empty()</e>
 <e en="T" t="00100020" n="PatientID">@empty()</e>
@@ -371,8 +366,6 @@ def test_imagedeid_local_apply_default_filter_script(
     ds2.PixelRepresentation = 0
     ds2.PixelData = np.random.randint(0, 4096, (512, 512), dtype=np.uint16).tobytes()
     ds2.save_as(str(input_dir / "ct_image.dcm"), write_like_original=False)
-
-    time.sleep(2)
 
     anonymizer_script = """<script>
 <e en="T" t="00100010" n="PatientName">@empty()</e>
@@ -509,8 +502,6 @@ def test_imagedeid_local_with_mapping_file_basic(
         filepath = input_dir / f"f{i + 1:03d}.dcm"
         ds.save_as(str(filepath), write_like_original=False)
 
-    time.sleep(2)
-
     anonymizer_script = """<script>
 <e en="T" t="00100010" n="PatientName">@empty()</e>
 <e en="T" t="00100020" n="PatientID">@empty()</e>
@@ -569,8 +560,6 @@ def test_imagedeid_local_with_mapping_file_multiple_tags(
         ds.InstanceNumber = i + 1
         filepath = input_dir / f"f{i + 1:03d}.dcm"
         ds.save_as(str(filepath), write_like_original=False)
-
-    time.sleep(2)
 
     anonymizer_script = """<script>
 <e en="T" t="00100010" n="PatientName">@empty()</e>
@@ -645,8 +634,6 @@ def test_imagedeid_local_date_format_conversion(
         ds.InstanceNumber = i + 1
         filepath = input_dir / f"f{i + 1:03d}.dcm"
         ds.save_as(str(filepath), write_like_original=False)
-
-    time.sleep(2)
 
     anonymizer_script = """<script>
 <e en="T" t="00100010" n="PatientName">@empty()</e>
@@ -739,8 +726,6 @@ def test_imagedeid_local_fallback_to_simple_action(
         filepath = input_dir / f"f{i + 1:03d}.dcm"
         ds.save_as(str(filepath), write_like_original=False)
 
-    time.sleep(2)
-
     anonymizer_script = """<script>
 <e en="T" t="00100010" n="PatientName">@empty()</e>
 <e en="T" t="00100020" n="PatientID">@keep()</e>
@@ -799,8 +784,6 @@ def test_imagedeid_local_complex_function_falls_back_to_keep(
         filepath = input_dir / f"f{i + 1:03d}.dcm"
         ds.save_as(str(filepath), write_like_original=False)
 
-    time.sleep(2)
-
     anonymizer_script = """<script>
 <e en="T" t="00100010" n="PatientName">@empty()</e>
 <e en="T" t="00080050" n="AccessionNumber">@hashPtID(@UID(),13)</e>
@@ -852,8 +835,6 @@ def test_imagedeid_local_tag_not_in_script(
         filepath = input_dir / f"f{i + 1:03d}.dcm"
         ds.save_as(str(filepath), write_like_original=False)
 
-    time.sleep(2)
-
     anonymizer_script = """<script>
 <e en="T" t="00100010" n="PatientName">@empty()</e>
 <e en="T" t="00100020" n="PatientID">@empty()</e>
@@ -900,8 +881,6 @@ def test_explicit_lookup_table_overrides_mapping_file(
     ds.InstanceNumber = 1
     filepath = input_dir / "f001.dcm"
     ds.save_as(str(filepath), write_like_original=False)
-
-    time.sleep(2)
 
     anonymizer_script = """<script>
 <e en="T" t="00100010" n="PatientName">@empty()</e>
@@ -971,8 +950,6 @@ def test_sc_pdf_routed_to_quarantine_by_default(input_dir, output_dir, appdata_d
     )
     sc_ds.save_as(str(input_dir / "sc.dcm"))
 
-    time.sleep(2)
-
     anonymizer_script = """<script>
 <e en="T" t="00100010" n="PatientName">@empty()</e>
 <e en="T" t="00100020" n="PatientID">@empty()</e>
@@ -1029,8 +1006,6 @@ def test_sc_pdf_routed_to_custom_path(input_dir, output_dir, appdata_dir, tmp_pa
     )
     sc_ds.save_as(str(input_dir / "sc.dcm"))
 
-    time.sleep(2)
-
     anonymizer_script = """<script>
 <e en="T" t="00100010" n="PatientName">@empty()</e>
 <e en="T" t="00100020" n="PatientID">@empty()</e>
@@ -1061,8 +1036,6 @@ def test_sc_pdf_normal_images_not_affected(input_dir, output_dir, appdata_dir):
         ct_ds = _create_sc_pdf_ct_dicom(f"ACC00{i}", f"MRN00{i}", f"Smith^John{i}")
         ct_ds.InstanceNumber = i + 1
         ct_ds.save_as(str(input_dir / f"ct{i}.dcm"), write_like_original=False)
-
-    time.sleep(2)
 
     anonymizer_script = """<script>
 <e en="T" t="00100010" n="PatientName">@empty()</e>
@@ -1102,8 +1075,6 @@ def test_sc_pdf_encapsulated_pdf_quarantined(input_dir, output_dir, appdata_dir)
     )
     pdf_ds.save_as(str(input_dir / "pdf.dcm"))
 
-    time.sleep(2)
-
     anonymizer_script = """<script>
 <e en="T" t="00100010" n="PatientName">@empty()</e>
 <e en="T" t="00100020" n="PatientID">@empty()</e>
@@ -1142,8 +1113,6 @@ def test_sc_pdf_burned_in_annotation_quarantined(input_dir, output_dir, appdata_
     burned_ds = _create_sc_pdf_ct_dicom("ACC002", "MRN002", "Doe^Jane")
     burned_ds.BurnedInAnnotation = "YES"
     burned_ds.save_as(str(input_dir / "burned.dcm"), write_like_original=False)
-
-    time.sleep(2)
 
     anonymizer_script = """<script>
 <e en="T" t="00100010" n="PatientName">@empty()</e>

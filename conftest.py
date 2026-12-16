@@ -75,3 +75,20 @@ def appdata_dir(tmp_path):
     d = tmp_path / "appdata"
     d.mkdir()
     return d
+
+
+@pytest.fixture(autouse=True)
+def no_cmove_settle(monkeypatch):
+    """Orthanc only completes a C-MOVE once storescp has every file."""
+    monkeypatch.setattr("utils.CMOVE_SETTLE_SECONDS", 0)
+
+
+@pytest.fixture
+def failing_rclone(tmp_path, monkeypatch):
+    """Make exports fail at once; the real rclone retries for ~10s first."""
+    script = tmp_path / "rclone"
+    script.write_text("#!/bin/sh\necho 'rclone error'\nexit 1\n")
+    script.chmod(0o755)
+    monkeypatch.setattr(
+        "pipeline.stages.export._get_rclone_binary", lambda: str(script)
+    )
