@@ -11,7 +11,7 @@
 ## Install Dependencies
 Please install the following before running any make commands.
 * Python 3.12 (virtual environment recommended)
-* Node 20+
+* Node 22.12+
 
 Then install the dependencies.
 

@@ -37,7 +37,7 @@ dev: external-deps deps-python
 	@if [ ! -x ".venv/bin/python" ]; then \
 		echo "Error: .venv/bin/python not found. Run 'make deps-python' first." && exit 1; \
 	fi
-	@node -e "const [a,b]=process.versions.node.split('.').map(Number); if(a<20||(a===20&&b<19)){console.error('Error: Node >= 20.19 required for Electron 42 (you have '+process.versions.node+').\\n  This repo pins it via .node-version; with nodenv run: nodenv install 22.22.2'); process.exit(1);}"
+	@node -e "const [a,b]=process.versions.node.split('.').map(Number); if(a<22||(a===22&&b<12)){console.error('Error: Node >= 22.12 required for the Electron tooling (you have '+process.versions.node+').\\n  This repo pins it via .node-version; with nodenv run: nodenv install 22.22.2'); process.exit(1);}"
 	@export DCMTK_HOME=$$(pwd)/dcmtk && \
 	export ICORE_PYTHON=$$(pwd)/.venv/bin/python && \
 	cd electron && npm start
