@@ -487,10 +487,14 @@ def test_start_stop_storescp():
     mock_process = mock.Mock(pid=4321)
     mock_process.poll.return_value = None
 
-    with mock.patch("subprocess.Popen", return_value=mock_process) as mock_popen:
+    with (
+        mock.patch("subprocess.Popen", return_value=mock_process) as mock_popen,
+        mock.patch("socket.create_connection") as mock_connect,
+    ):
         process = start_storescp(50001, "/tmp/output", calling_aet="TEST_AET")
 
         assert process is mock_process
+        mock_connect.assert_called_once()
         cmd = mock_popen.call_args[0][0]
         assert "storescp" in cmd[0] or "storescp" in str(cmd)
         assert "50001" in [str(a) for a in cmd]
