@@ -3,9 +3,11 @@ import os
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 
 from tenacity import (
@@ -324,6 +326,9 @@ def move_study(
     return parsed_result
 
 
+STORESCP_STARTUP_TIMEOUT = 10  # seconds
+
+
 def start_storescp(port, output_dir, calling_aet=None):
     """
     Start a DICOM Store SCP listener that writes received files to output_dir.
@@ -336,6 +341,8 @@ def start_storescp(port, output_dir, calling_aet=None):
     On POSIX, storescp forks a child per association so concurrent PACS
     deliveries are not serialized, and runs in its own process group so
     :func:`stop_storescp` can stop those children too.
+
+    Waits for the listener to accept connections before returning.
 
     Returns:
         subprocess.Popen process handle
@@ -370,6 +377,17 @@ def start_storescp(port, output_dir, calling_aet=None):
         env=env,
         start_new_session=posix,
     )
+
+    deadline = time.monotonic() + STORESCP_STARTUP_TIMEOUT
+    while process.poll() is None:
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=1).close()
+            break
+        except OSError:
+            if time.monotonic() >= deadline:
+                logging.warning(f"storescp is not accepting connections on port {port}")
+                break
+            time.sleep(0.05)
     return process
 
 
@@ -379,7 +397,8 @@ def _signal_storescp(process, sig):
             os.killpg(process.pid, sig)  # listener + per-association children
         else:
             process.send_signal(sig)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):
+        # macOS raises EPERM, not ESRCH, when only zombies remain in the group.
         pass
 
 

@@ -1,6 +1,5 @@
 import logging
 import os
-import time
 from pathlib import Path
 
 import pandas as pd
@@ -55,8 +54,6 @@ def test_imagineworkflow_basic_workflow(output_dir, appdata_dir, orthanc, azurit
     ds2 = _create_test_dicom("ACC002", "MRN002", "Patient Two", "CT", "3.0")
     ds2.InstanceNumber = 2
     _upload_dicom_to_orthanc(ds2, orthanc)
-
-    time.sleep(2)
 
     # Create input Excel file with PHI in text columns
     query_file = appdata_dir / "input.xlsx"
@@ -160,8 +157,6 @@ def test_imagineworkflow_with_header_extraction(
     ds2.InstanceNumber = 2
     _upload_dicom_to_orthanc(ds2, orthanc)
 
-    time.sleep(2)
-
     query_file = appdata_dir / "input.xlsx"
     query_df = pd.DataFrame(
         {"AccessionNumber": ["ACC001", "ACC002"], "Notes": ["Note 1", "Note 2"]}
@@ -234,8 +229,6 @@ def test_imagineworkflow_with_filter_script(output_dir, appdata_dir, orthanc, az
         ds.InstanceNumber = i + 1
         _upload_dicom_to_orthanc(ds, orthanc)
 
-    time.sleep(2)
-
     query_file = appdata_dir / "input.xlsx"
     query_df = pd.DataFrame(
         {
@@ -302,8 +295,6 @@ def test_imagineworkflow_with_text_deid_columns(
     ds = _create_test_dicom("ACC001", "MRN001", "Patient1", "CT", "3.0")
     ds.InstanceNumber = 1
     _upload_dicom_to_orthanc(ds, orthanc)
-
-    time.sleep(2)
 
     query_file = appdata_dir / "input.xlsx"
     query_df = pd.DataFrame(
@@ -423,15 +414,15 @@ def test_imagineworkflow_handles_pacs_failures(output_dir, appdata_dir, azurite)
     assert len(xlsx_blobs) == 1, "Excel file should still be exported"
 
 
-def test_imagineworkflow_handles_export_failures(output_dir, appdata_dir, orthanc):
+def test_imagineworkflow_handles_export_failures(
+    output_dir, appdata_dir, orthanc, failing_rclone
+):
     """Test that export failures raise appropriate errors"""
     os.environ["DCMTK_HOME"] = str(Path(__file__).parent / "dcmtk")
 
     ds = _create_test_dicom("ACC001", "MRN001", "Patient1", "CT", "3.0")
     ds.InstanceNumber = 1
     _upload_dicom_to_orthanc(ds, orthanc)
-
-    time.sleep(2)
 
     query_file = appdata_dir / "input.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": ["ACC001"], "Notes": ["Test note"]})
@@ -491,8 +482,6 @@ def test_imagineworkflow_skip_export_option(output_dir, appdata_dir, orthanc):
     ds.InstanceNumber = 1
     _upload_dicom_to_orthanc(ds, orthanc)
 
-    time.sleep(2)
-
     query_file = appdata_dir / "input.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": ["ACC001"], "Notes": ["Test note"]})
     query_df.to_excel(query_file, index=False)
@@ -547,8 +536,6 @@ def test_imagineworkflow_export_enabled_by_default(
     ds.InstanceNumber = 1
     _upload_dicom_to_orthanc(ds, orthanc)
 
-    time.sleep(2)
-
     query_file = appdata_dir / "input.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": ["ACC001"], "Notes": ["Test note"]})
     query_df.to_excel(query_file, index=False)
@@ -601,8 +588,6 @@ def test_imagineworkflow_skip_export_no_sas_required(output_dir, appdata_dir, or
     ds.InstanceNumber = 1
     _upload_dicom_to_orthanc(ds, orthanc)
 
-    time.sleep(2)
-
     query_file = appdata_dir / "input.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": ["ACC001"], "Notes": ["Test note"]})
     query_df.to_excel(query_file, index=False)
@@ -653,8 +638,6 @@ def test_imagineworkflow_saves_failed_queries_csv(output_dir, appdata_dir, ortha
     ds1 = _create_test_dicom("ACC001", "MRN001", "Patient1", "CT", "3.0")
     ds1.InstanceNumber = 1
     _upload_dicom_to_orthanc(ds1, orthanc)
-
-    time.sleep(2)
 
     input_file = appdata_dir / "input.xlsx"
     input_df = pd.DataFrame(

@@ -1,6 +1,5 @@
 import logging
 import os
-import time
 from pathlib import Path
 from unittest.mock import patch
 
@@ -46,8 +45,6 @@ def test_imagedeid_pacs_with_accession_filter(output_dir, appdata_dir, orthanc):
         )
         ds.InstanceNumber = i + 1
         _upload_dicom_to_orthanc(ds, orthanc)
-
-    time.sleep(2)
 
     query_file = appdata_dir / "query.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": [f"ACC{i:03d}" for i in range(9)]})
@@ -372,8 +369,6 @@ def test_imagedeid_multiple_pacs(output_dir, appdata_dir):
             ds.InstanceNumber = i + 1
             _upload_dicom_to_orthanc(ds, orthanc2)
 
-        time.sleep(2)
-
         query_file = appdata_dir / "query.xlsx"
         query_df = pd.DataFrame({"AccessionNumber": [f"ACC{i:03d}" for i in range(4)]})
         query_df.to_excel(query_file, index=False)
@@ -433,8 +428,6 @@ def test_imagedeid_pacs_mrn_study_date_fallback(output_dir, appdata_dir, orthanc
     ds3 = _create_test_dicom("", "MRN003", "Patient3", "CT", "3.0")
     ds3.InstanceNumber = 3
     _upload_dicom_to_orthanc(ds3, orthanc)
-
-    time.sleep(2)
 
     query_file_valid = appdata_dir / "query_valid.xlsx"
     query_data_valid = {
@@ -579,8 +572,6 @@ def test_imagedeid_pacs_date_window(output_dir, appdata_dir, orthanc):
     ds3.PixelData = np.random.randint(0, 1000, (64, 64), dtype=np.uint16).tobytes()
     _upload_dicom_to_orthanc(ds3, orthanc)
 
-    time.sleep(2)
-
     query_file = appdata_dir / "query.xlsx"
     query_df = pd.DataFrame(
         {
@@ -646,8 +637,6 @@ def test_imagedeid_pacs_deid_pixels_parameter(output_dir, appdata_dir, orthanc):
     ds = _create_test_dicom("ACC001", "MRN001", "Patient1", "CT", "3.0")
     ds.InstanceNumber = 1
     _upload_dicom_to_orthanc(ds, orthanc)
-
-    time.sleep(2)
 
     query_file = appdata_dir / "query.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": ["ACC001"]})
@@ -734,8 +723,6 @@ def test_imagedeid_pacs_apply_default_filter_script(output_dir, appdata_dir, ort
     ds2.PixelRepresentation = 0
     ds2.PixelData = np.random.randint(0, 4096, (512, 512), dtype=np.uint16).tobytes()
     _upload_dicom_to_orthanc(ds2, orthanc)
-
-    time.sleep(2)
 
     query_file = appdata_dir / "query.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": ["ACC001", "ACC002"]})
@@ -844,8 +831,6 @@ def test_imagedeid_pacs_with_mapping_file_basic(
         ds.InstanceNumber = i + 1
         _upload_dicom_to_orthanc(ds, orthanc)
 
-    time.sleep(2)
-
     query_file = appdata_dir / "query.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": ["ACC001", "ACC002", "ACC003"]})
     query_df.to_excel(query_file, index=False)
@@ -920,8 +905,6 @@ def test_imagedeid_pacs_with_mapping_file_multiple_tags(
         ds.StudyDate = study_date
         ds.InstanceNumber = i + 1
         _upload_dicom_to_orthanc(ds, orthanc)
-
-    time.sleep(2)
 
     query_file = appdata_dir / "query.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": ["ACC001", "ACC002", "ACC999"]})
@@ -1013,8 +996,6 @@ def test_imagedeid_pacs_date_format_conversion_with_mapping(
         ds.InstanceNumber = i + 1
         _upload_dicom_to_orthanc(ds, orthanc)
 
-    time.sleep(2)
-
     query_file = appdata_dir / "query.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": ["ACC000", "ACC001"]})
     query_df.to_excel(query_file, index=False)
@@ -1082,8 +1063,6 @@ def test_imagedeid_pacs_fallback_to_simple_action(
         ds = _create_test_dicom(acc, mrn, f"Patient{i}", "CT", "3.0")
         ds.InstanceNumber = i + 1
         _upload_dicom_to_orthanc(ds, orthanc)
-
-    time.sleep(2)
 
     query_file = appdata_dir / "query.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": ["ACC001", "ACC002", "ACC003"]})
@@ -1159,8 +1138,6 @@ def test_imagedeid_pacs_complex_function_falls_back_to_keep(
         ds.InstanceNumber = i + 1
         _upload_dicom_to_orthanc(ds, orthanc)
 
-    time.sleep(2)
-
     query_file = appdata_dir / "query.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": ["ACC001", "ACC002"]})
     query_df.to_excel(query_file, index=False)
@@ -1226,8 +1203,6 @@ def test_imagedeid_pacs_tag_not_in_script(output_dir, appdata_dir, tmp_path, ort
         ds.InstanceNumber = i + 1
         _upload_dicom_to_orthanc(ds, orthanc)
 
-    time.sleep(2)
-
     query_file = appdata_dir / "query.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": ["ACC001", "ACC002", "ACC003"]})
     query_df.to_excel(query_file, index=False)
@@ -1290,8 +1265,6 @@ def test_imagedeid_pacs_explicit_lookup_table_overrides_mapping_file(
     ds = _create_test_dicom("ACC001", "MRN0000", "Patient", "CT", "3.0")
     ds.InstanceNumber = 1
     _upload_dicom_to_orthanc(ds, orthanc)
-
-    time.sleep(2)
 
     query_file = appdata_dir / "query.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": ["ACC001"]})
@@ -1424,8 +1397,6 @@ def test_imagedeid_pacs_saves_failed_queries_csv(output_dir, appdata_dir, orthan
     ds = _create_test_dicom("ACC001", "MRN001", "Patient1", "CT", "3.0")
     ds.InstanceNumber = 1
     _upload_dicom_to_orthanc(ds, orthanc)
-
-    time.sleep(2)
 
     query_file = appdata_dir / "query.xlsx"
     query_df = pd.DataFrame(

@@ -658,6 +658,10 @@ def _wait_for_deferred_delivery(
         time.sleep(POLL_INTERVAL)
 
 
+# Grace period after each C-MOVE batch for trailing files to reach storescp.
+CMOVE_SETTLE_SECONDS = 5
+
+
 def move_studies_from_study_pacs_map(
     study_pacs_map,
     application_aet,
@@ -677,10 +681,13 @@ def move_studies_from_study_pacs_map(
     files (determined by a C-FIND at IMAGE level) have arrived on disk, or
     until deferred_delivery_timeout seconds have elapsed.
     """
+    os.makedirs(output_dir, exist_ok=True)
+    if not study_pacs_map:
+        return 0, [], {}
+
     storescp_process = start_storescp(
         storescp_port, output_dir, calling_aet=application_aet
     )
-    time.sleep(2)  # Allow storescp to start listening
 
     try:
         successful_moves = 0
@@ -785,7 +792,7 @@ def move_studies_from_study_pacs_map(
                 )
             else:
                 # Allow time for final files to be received by storescp
-                time.sleep(5)
+                time.sleep(CMOVE_SETTLE_SECONDS)
 
             logging.info(f"Processed C-MOVE batch {batch_num} / {total_batches} ")
         logging.info(f"Retrieved {processed} / {total_studies} studies")

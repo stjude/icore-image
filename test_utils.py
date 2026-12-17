@@ -571,14 +571,14 @@ class OrthancServer:
             )
 
         # Wait for Orthanc to be ready
-        for i in range(30):
+        for i in range(300):
             try:
                 response = requests.get(f"{self.base_url}/system", timeout=1)
                 if response.status_code == 200:
                     break
             except Exception:
                 pass
-            time.sleep(1)
+            time.sleep(0.1)
         else:
             # Get container logs for debugging
             logs_result = subprocess.run(
@@ -645,13 +645,7 @@ class OrthancServer:
 
     def stop(self):
         if self.container:
-            subprocess.run(
-                ["docker", "stop", self.container], capture_output=True, timeout=10
-            )
-            subprocess.run(
-                ["docker", "rm", self.container], capture_output=True, timeout=10
-            )
-            time.sleep(0.5)  # Brief wait to ensure cleanup completes
+            subprocess.run(["docker", "rm", "-f", self.container], capture_output=True)
 
 
 class AzuriteServer:
@@ -727,17 +721,19 @@ class AzuriteServer:
         # Verify connection (the readiness poll below also covers startup time)
         from azure.storage.blob import BlobServiceClient
 
-        for attempt in range(30):
+        for attempt in range(300):
             try:
+                # The SDK's default retry backoff would hide that Azurite is
+                # up for ~20s; this loop does the retrying instead.
                 client = BlobServiceClient.from_connection_string(
-                    self.connection_string
+                    self.connection_string, retry_total=0
                 )
                 client.get_account_information()
                 break
             except Exception:
-                if attempt == 29:
+                if attempt == 299:
                     raise
-                time.sleep(1)
+                time.sleep(0.1)
 
     def get_sas_url(self, container_name):
         """Generate a SAS URL for a container"""
@@ -802,8 +798,7 @@ class AzuriteServer:
     def stop(self):
         """Stop and remove the Azurite Docker container"""
         if self.container:
-            subprocess.run(["docker", "stop", self.container], capture_output=True)
-            subprocess.run(["docker", "rm", self.container], capture_output=True)
+            subprocess.run(["docker", "rm", "-f", self.container], capture_output=True)
 
 
 def test_from_file_parses_dicom_dates_from_csv(tmp_path):

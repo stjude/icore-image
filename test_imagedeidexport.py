@@ -1,6 +1,5 @@
 import logging
 import os
-import time
 from pathlib import Path
 
 import pandas as pd
@@ -32,8 +31,6 @@ def test_imagedeidexport_basic_workflow(output_dir, appdata_dir, orthanc, azurit
     ds2 = _create_test_dicom("ACC002", "MRN002", "Patient2", "CT", "3.0")
     ds2.InstanceNumber = 2
     _upload_dicom_to_orthanc(ds2, orthanc)
-
-    time.sleep(2)
 
     query_file = appdata_dir / "query.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": ["ACC001", "ACC002"]})
@@ -102,8 +99,6 @@ def test_imagedeidexport_preserves_metadata_and_dicoms(
     ds = _create_test_dicom("ACC001", "MRN001", "Patient1", "CT", "3.0")
     ds.InstanceNumber = 1
     _upload_dicom_to_orthanc(ds, orthanc)
-
-    time.sleep(2)
 
     query_file = appdata_dir / "query.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": ["ACC001"]})
@@ -210,14 +205,14 @@ def test_imagedeidexport_handles_pacs_failures(output_dir, appdata_dir, azurite)
     assert len(blobs) == 0, "No files should be uploaded when PACS queries fail"
 
 
-def test_imagedeidexport_handles_export_failures(output_dir, appdata_dir, orthanc):
+def test_imagedeidexport_handles_export_failures(
+    output_dir, appdata_dir, orthanc, failing_rclone
+):
     os.environ["DCMTK_HOME"] = str(Path(__file__).parent / "dcmtk")
 
     ds = _create_test_dicom("ACC001", "MRN001", "Patient1", "CT", "3.0")
     ds.InstanceNumber = 1
     _upload_dicom_to_orthanc(ds, orthanc)
-
-    time.sleep(2)
 
     query_file = appdata_dir / "query.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": ["ACC001"]})
@@ -268,8 +263,6 @@ def test_imagedeidexport_with_filter_script(output_dir, appdata_dir, orthanc, az
         )
         ds.InstanceNumber = i + 1
         _upload_dicom_to_orthanc(ds, orthanc)
-
-    time.sleep(2)
 
     query_file = appdata_dir / "query.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": ["ACC000", "ACC001", "ACC002"]})
@@ -335,8 +328,6 @@ def test_imagedeidexport_with_mapping_file(
         ds = _create_test_dicom(acc, f"MRN{i:04d}", f"Patient{i}", "CT", "3.0")
         ds.InstanceNumber = i + 1
         _upload_dicom_to_orthanc(ds, orthanc)
-
-    time.sleep(2)
 
     query_file = appdata_dir / "query.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": ["ACC001", "ACC002"]})
@@ -414,8 +405,6 @@ def test_imagedeidexport_with_multiple_pacs(output_dir, appdata_dir):
             ds.InstanceNumber = i + 1
             _upload_dicom_to_orthanc(ds, orthanc2)
 
-        time.sleep(2)
-
         query_file = appdata_dir / "query.xlsx"
         query_df = pd.DataFrame({"AccessionNumber": [f"ACC{i:03d}" for i in range(4)]})
         query_df.to_excel(query_file, index=False)
@@ -480,8 +469,6 @@ def test_imagedeidexport_saves_failed_queries_csv(
     ds1 = _create_test_dicom("ACC001", "MRN001", "Patient1", "CT", "3.0")
     ds1.InstanceNumber = 1
     _upload_dicom_to_orthanc(ds1, orthanc)
-
-    time.sleep(2)
 
     query_file = appdata_dir / "query.xlsx"
     query_df = pd.DataFrame({"AccessionNumber": ["ACC001", "ACC999"]})
