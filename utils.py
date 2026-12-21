@@ -330,7 +330,7 @@ def find_studies_from_pacs_list(
                     if i in expected_accessions_map:
                         result_acc = result.get("AccessionNumber", "").strip()
                         expected_acc = expected_accessions_map[i]
-                        if result_acc != expected_acc:
+                        if result_acc.casefold() != expected_acc.casefold():
                             logging.debug(
                                 f"Rejecting study {study_uid}: AccessionNumber '{result_acc}' does not match expected '{expected_acc}'"
                             )
@@ -505,6 +505,11 @@ def _attempt_fallback_queries(
     return study_pacs_map, final_failed, final_details
 
 
+# How long a deferred delivery may go without a new file, once files have
+# started arriving, before the wait gives up on the studies still incomplete.
+DEFERRED_DELIVERY_IDLE_TIMEOUT = 60 * 60
+
+
 def _count_received_by_study(output_dir, received_files):
     """Count unique received instances per StudyInstanceUID.
 
@@ -571,22 +576,61 @@ def _count_expected_instances(study_pacs_map, application_aet):
                         )
         except Exception as e:
             logging.warning(f"Failed to count instances for study {study_uid}: {e}")
+        logging.debug(
+            f"Study {study_uid}: PACS reports {expected[study_uid] or 'unknown'} instances"
+        )
     return expected
+
+
+def _log_series_breakdown(study_uid, pacs, application_aet, received_files):
+    """Log, per series, how many instances the PACS reports against how many
+    arrived, to show which part of an incomplete study is missing."""
+    received = {}
+    for _size, triplet in received_files.values():
+        if triplet and triplet[0] == study_uid:
+            received.setdefault(triplet[1], set()).add(triplet[2])
+    try:
+        series_list = find_studies(
+            host=pacs.host,
+            port=pacs.port,
+            calling_aet=application_aet,
+            called_aet=pacs.aet,
+            query_params={"StudyInstanceUID": study_uid},
+            query_level="SERIES",
+            return_tags=[
+                "SeriesInstanceUID",
+                "Modality",
+                "SeriesDescription",
+                "NumberOfSeriesRelatedInstances",
+            ],
+        )
+    except Exception as e:
+        logging.warning(f"Failed to list series for study {study_uid}: {e}")
+        return
+    for series in series_list:
+        series_uid = series.get("SeriesInstanceUID", "")
+        logging.warning(
+            f"Study {study_uid} series {series_uid} "
+            f"({series.get('Modality') or 'unknown modality'}, "
+            f"{series.get('SeriesDescription') or 'no description'}): "
+            f"{len(received.get(series_uid, ()))}/"
+            f"{series.get('NumberOfSeriesRelatedInstances') or 'unknown'} files"
+        )
 
 
 def _wait_for_deferred_delivery(
     output_dir, expected_by_study, timeout, storescp_process, received_files
 ):
-    """Poll storescp output until every study has its expected files, or timeout.
+    """Poll storescp output until every study has its expected files.
 
-    Studies whose expected count is unknown (0) are considered done once no
-    new files have arrived for IDLE_TIMEOUT.
+    Gives up once ``timeout`` has elapsed, or once files have started arriving
+    and none have arrived for DEFERRED_DELIVERY_IDLE_TIMEOUT. Studies whose
+    expected count is unknown (0) are only ever finished by one of those.
+
+    Returns the study UIDs still short of their expected count.
     """
     POLL_INTERVAL = 30
     LOG_INTERVAL = 300  # 5 minutes
-    IDLE_TIMEOUT = (
-        48 * 60 * 60
-    )  # 48 hours, the max time most PACS will hold a retrieve request before dropping it
 
     expected_count = sum(expected_by_study.values())
     has_unknown = any(n == 0 for n in expected_by_study.values())
@@ -595,6 +639,7 @@ def _wait_for_deferred_delivery(
     last_log_time = start_time
     last_total = 0
     last_new_file_time = start_time
+    last_poll_time = start_time
 
     logging.info(
         f"Deferred delivery: waiting for {expected_count} files across "
@@ -602,7 +647,8 @@ def _wait_for_deferred_delivery(
     )
 
     while True:
-        elapsed = time.time() - start_time
+        now = time.time()
+        elapsed = now - start_time
         received = _count_received_by_study(output_dir, received_files)
         actual = sum(received.get(uid, 0) for uid in expected_by_study)
         incomplete = {
@@ -610,44 +656,49 @@ def _wait_for_deferred_delivery(
             for uid, n in expected_by_study.items()
             if received.get(uid, 0) < n
         }
-
-        if elapsed >= timeout:
+        if actual != last_total:
+            last_new_file_time = now
+            last_total = actual
+        if now - last_poll_time > 10 * POLL_INTERVAL:
+            # Nothing could be received while suspended, so that time does
+            # not count as the delivery going idle.
             logging.warning(
-                f"Deferred delivery timeout reached after {elapsed:.0f}s. "
-                f"Received {actual}/{expected_count} files; "
-                f"{len(incomplete)} studies incomplete."
+                f"Deferred delivery: polling paused for {now - last_poll_time:.0f}s; "
+                f"the computer may have been asleep."
             )
-            for uid, (got, want) in incomplete.items():
-                logging.warning(f"Study {uid} incomplete: {got}/{want} files")
-            break
+            last_new_file_time = now
+        last_poll_time = now
+        idle_time = now - last_new_file_time
 
         if storescp_process.poll() is not None:
             logging.error(
                 f"storescp process died during deferred delivery wait. "
                 f"Received {actual}/{expected_count} files."
             )
-            break
+            return []
 
-        if actual != last_total:
-            last_new_file_time = time.time()
-            last_total = actual
+        if not incomplete and not has_unknown:
+            logging.info(
+                f"Deferred delivery complete: received {actual}/{expected_count} "
+                f"files in {elapsed:.0f}s."
+            )
+            return []
 
-        if not incomplete:
-            idle_time = time.time() - last_new_file_time
-            if not has_unknown:
-                logging.info(
-                    f"Deferred delivery complete: received {actual}/{expected_count} "
-                    f"files in {elapsed:.0f}s."
-                )
-                break
-            if idle_time >= IDLE_TIMEOUT and actual > 0:
-                logging.info(
-                    f"Deferred delivery: no new files for {idle_time:.0f}s. "
-                    f"Received {actual} files. Assuming delivery complete."
-                )
-                break
+        stopped = None
+        if elapsed >= timeout:
+            stopped = f"timeout reached after {elapsed:.0f}s"
+        elif actual > 0 and idle_time >= DEFERRED_DELIVERY_IDLE_TIMEOUT:
+            stopped = f"no new files for {idle_time:.0f}s"
+        if stopped:
+            logging.warning(
+                f"Deferred delivery stopped waiting: {stopped}. "
+                f"Received {actual}/{expected_count} files; "
+                f"{len(incomplete)} studies incomplete."
+            )
+            for uid, (got, want) in incomplete.items():
+                logging.warning(f"Study {uid} incomplete: {got}/{want} files")
+            return list(incomplete)
 
-        now = time.time()
         if now - last_log_time >= LOG_INTERVAL:
             logging.info(
                 f"Deferred delivery: {actual}/{expected_count} files received, "
@@ -673,9 +724,10 @@ def move_studies_from_study_pacs_map(
     Starts a storescp listener on the given port, issues C-MOVE requests for
     each study, then stops the listener.
 
-    When deferred_delivery is True, keeps storescp running until all expected
-    files (determined by a C-FIND at IMAGE level) have arrived on disk, or
-    until deferred_delivery_timeout seconds have elapsed.
+    When deferred_delivery is True, waits after each batch for its expected
+    files (per the PACS's NumberOfStudyRelatedInstances) to arrive on disk.
+    A study still incomplete when its batch's wait gives up does not hold up
+    later batches.
     """
     storescp_process = start_storescp(
         storescp_port, output_dir, calling_aet=application_aet
@@ -689,8 +741,7 @@ def move_studies_from_study_pacs_map(
         total_studies = len(study_pacs_map)
         total_batches = (total_studies + cmove_batch_size - 1) // cmove_batch_size
         processed = 0
-        expected_by_study = {}
-        received_files = {}  # path -> (size, triplet), shared across batches
+        received_files = {}  # path -> (size, triplet), shared across waits
 
         studies = list(study_pacs_map.items())
         for batch_start in range(0, total_studies, cmove_batch_size):
@@ -768,21 +819,25 @@ def move_studies_from_study_pacs_map(
                         )
 
             if deferred_delivery:
-                # Wait on every study retrieved so far, not just this batch, so
-                # the final wait covers the whole run before storescp stops.
-                batch_expected = _count_expected_instances(dict(batch), application_aet)
-                expected_by_study.update(batch_expected)
+                expected = _count_expected_instances(dict(batch), application_aet)
                 logging.info(
-                    f"Deferred delivery: expecting {sum(batch_expected.values())} instances "
-                    f"for batch {batch_num + 1} ({sum(expected_by_study.values())} cumulative)"
+                    f"Deferred delivery: expecting {sum(expected.values())} instances "
+                    f"for batch {batch_num + 1}"
                 )
-                _wait_for_deferred_delivery(
+                incomplete = _wait_for_deferred_delivery(
                     output_dir,
-                    expected_by_study,
+                    expected,
                     deferred_delivery_timeout,
                     storescp_process,
                     received_files,
                 )
+                for study_uid in incomplete:
+                    _log_series_breakdown(
+                        study_uid,
+                        study_pacs_map[study_uid][0],
+                        application_aet,
+                        received_files,
+                    )
             else:
                 # Allow time for final files to be received by storescp
                 time.sleep(5)
@@ -918,16 +973,37 @@ def setup_run_directories(
 
 
 def configure_run_logging(log_file_path, log_level=logging.INFO):
+    log_format = "%(asctime)s - %(levelname)s - %(message)s"
+    date_format = "%Y-%m-%d %H:%M:%S"
     logging.basicConfig(
         level=log_level,
-        format="%(asctime)s - %(levelname)s - %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S",
+        format=log_format,
+        datefmt=date_format,
         handlers=[
             logging.FileHandler(log_file_path, mode="a"),
             logging.StreamHandler(sys.stdout),
         ],
         force=True,
     )
+
+    logging.info(
+        f"iCore version {os.environ.get('ICORE_VERSION', 'unknown')}; "
+        f"log times are UTC{time.strftime('%z')}"
+    )
+
+    # storescp logs a few lines per received file, so its output gets its own
+    # file next to the run log.
+    storescp_log = logging.getLogger("storescp")
+    for handler in storescp_log.handlers[:]:
+        storescp_log.removeHandler(handler)
+        handler.close()
+    handler = logging.FileHandler(
+        os.path.join(os.path.dirname(log_file_path), "storescp.txt"), mode="a"
+    )
+    handler.setFormatter(logging.Formatter(log_format, date_format))
+    storescp_log.addHandler(handler)
+    storescp_log.setLevel(logging.DEBUG)
+    storescp_log.propagate = False
 
 
 def format_number_with_commas(num):

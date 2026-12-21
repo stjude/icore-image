@@ -484,7 +484,7 @@ I: Releasing Association"""
 
 def test_start_stop_storescp():
     """Test storescp lifecycle: start and stop via mocked subprocess.Popen."""
-    mock_process = mock.Mock(pid=4321)
+    mock_process = mock.Mock(pid=4321, stdout=[])
     mock_process.poll.return_value = None
 
     with mock.patch("subprocess.Popen", return_value=mock_process) as mock_popen:

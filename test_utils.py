@@ -1,3 +1,4 @@
+import logging
 import contextlib
 import json
 import os
@@ -1579,9 +1580,103 @@ def test_deferred_delivery_not_satisfied_by_sidecars_or_other_studies(tmp_path):
     assert polls["n"] == 1, "wait must continue until study A is actually complete"
 
 
-def test_deferred_delivery_final_wait_covers_earlier_batches(tmp_path):
-    """Each batch's wait includes studies from earlier batches, so storescp is
-    not stopped while an earlier batch is still being delivered."""
+def test_deferred_delivery_gives_up_when_delivery_stalls(tmp_path, caplog):
+    """A study that stops short of its expected count must not hold the wait
+    for the full timeout once no new files are arriving."""
+    from unittest.mock import Mock, patch
+
+    from utils import _wait_for_deferred_delivery
+
+    for i in range(4):
+        _write_instance(tmp_path / "A" / f"CT.{i}", "A")
+    for i in range(2):
+        _write_instance(tmp_path / "B" / f"CT.{i}", "B")
+
+    with (
+        patch("utils.DEFERRED_DELIVERY_IDLE_TIMEOUT", 0),
+        patch("utils.time.sleep") as mock_sleep,
+    ):
+        incomplete = _wait_for_deferred_delivery(
+            str(tmp_path),
+            {"A": 4, "B": 3},
+            timeout=3600,
+            storescp_process=Mock(poll=Mock(return_value=None)),
+            received_files={},
+        )
+
+    assert incomplete == ["B"]
+    assert "Study B incomplete: 2/3 files" in caplog.messages
+    mock_sleep.assert_not_called()
+
+
+def test_deferred_delivery_does_not_count_time_asleep_as_idle(tmp_path, caplog):
+    """A long gap between polls (the computer slept) must not trip the idle
+    timeout on its own."""
+    from unittest.mock import Mock, patch
+
+    from utils import _wait_for_deferred_delivery
+
+    _write_instance(tmp_path / "A" / "CT.0", "A")
+    clock = {"now": 1000.0}
+
+    def fake_sleep(_seconds):
+        if clock["now"] == 1000.0:
+            clock["now"] += 2 * 3600  # asleep for two hours
+        else:
+            _write_instance(tmp_path / "A" / "CT.1", "A")
+            clock["now"] += 30
+
+    with (
+        patch("utils.time.time", side_effect=lambda: clock["now"]),
+        patch("utils.time.sleep", side_effect=fake_sleep),
+    ):
+        incomplete = _wait_for_deferred_delivery(
+            str(tmp_path),
+            {"A": 2},
+            timeout=48 * 3600,
+            storescp_process=Mock(poll=Mock(return_value=None)),
+            received_files={},
+        )
+
+    assert incomplete == []
+    assert any("may have been asleep" in m for m in caplog.messages)
+
+
+def test_log_series_breakdown_reports_received_against_expected(tmp_path, caplog):
+    from unittest.mock import patch
+
+    from utils import _count_received_by_study, _log_series_breakdown
+
+    for i in range(2):
+        _write_instance(tmp_path / "A" / f"CT.{i}", "A", series_uid="1.1")
+    received_files = {}
+    _count_received_by_study(str(tmp_path), received_files)
+
+    with patch("utils.find_studies") as mock_find:
+        mock_find.return_value = [
+            {
+                "SeriesInstanceUID": "1.1",
+                "Modality": "CT",
+                "SeriesDescription": "AXIAL",
+                "NumberOfSeriesRelatedInstances": "2",
+            },
+            {
+                "SeriesInstanceUID": "1.2",
+                "Modality": "SR",
+                "NumberOfSeriesRelatedInstances": "3",
+            },
+        ]
+        _log_series_breakdown(
+            "A", PacsConfiguration("localhost", 4242, "PACS"), "AET", received_files
+        )
+
+    assert mock_find.call_args.kwargs["query_level"] == "SERIES"
+    assert "Study A series 1.1 (CT, AXIAL): 2/2 files" in caplog.messages
+    assert "Study A series 1.2 (SR, no description): 0/3 files" in caplog.messages
+
+
+def test_deferred_delivery_incomplete_study_does_not_hold_up_later_batches(tmp_path):
+    """Each batch waits only on its own studies."""
     from unittest.mock import Mock, patch
 
     pacs = PacsConfiguration(host="localhost", port=4242, aet="TEST_PACS")
@@ -1590,6 +1685,7 @@ def test_deferred_delivery_final_wait_covers_earlier_batches(tmp_path):
 
     def record_wait(_dir, expected_by_study, _timeout, _proc, _received_files):
         waited_on.append(dict(expected_by_study))
+        return []
 
     with (
         patch("utils.move_study") as mock_move,
@@ -1619,7 +1715,29 @@ def test_deferred_delivery_final_wait_covers_earlier_batches(tmp_path):
             deferred_delivery_timeout=300,
         )
 
-    assert waited_on == [{"s1": 3}, {"s1": 3, "s2": 3}]
+    assert waited_on == [{"s1": 3}, {"s2": 3}]
+    assert mock_move.call_count == 2
+
+
+def test_find_studies_from_pacs_list_matches_accession_case_insensitively():
+    from unittest.mock import patch
+
+    pacs = PacsConfiguration("localhost", 11112, "ORTHANC")
+
+    with patch("utils.find_studies") as mock_find:
+        mock_find.return_value = [
+            {"StudyInstanceUID": "1.2.3", "AccessionNumber": "CT26005453"},
+            {"StudyInstanceUID": "1.2.4", "AccessionNumber": "00CT26005453"},
+        ]
+        study_pacs_map, failed, _details = find_studies_from_pacs_list(
+            [pacs],
+            [{"AccessionNumber": "*ct26005453*"}],
+            "TEST_AET",
+            [("ct26005453", 0)],
+        )
+
+    assert list(study_pacs_map) == ["1.2.3"]
+    assert failed == []
 
 
 def test_find_studies_from_pacs_list_exception_handling(tmp_path, caplog):
@@ -1677,3 +1795,39 @@ def test_find_studies_from_pacs_list_exception_handling(tmp_path, caplog):
             "Failed to find studies for query 1" in record.message
             for record in caplog.records
         )
+
+
+def test_configure_run_logging_writes_storescp_output_to_its_own_file(tmp_path):
+    import io
+
+    from dcmtk import _log_storescp_output
+    from utils import configure_run_logging
+
+    root = logging.getLogger()
+    saved = root.handlers[:], root.level
+    try:
+        configure_run_logging(str(tmp_path / "run.txt"), logging.DEBUG)
+        _log_storescp_output(
+            io.StringIO("I: Association Received\nW: something is off\n")
+        )
+        for handler in [*root.handlers, *logging.getLogger("storescp").handlers]:
+            handler.flush()
+        storescp_log = (tmp_path / "storescp.txt").read_text()
+        run_log = (tmp_path / "run.txt").read_text()
+    finally:
+        storescp_logger = logging.getLogger("storescp")
+        for handler in storescp_logger.handlers[:]:
+            storescp_logger.removeHandler(handler)
+            handler.close()
+        storescp_logger.propagate = True
+        for handler in root.handlers[:]:
+            root.removeHandler(handler)
+            handler.close()
+        for handler in saved[0]:
+            root.addHandler(handler)
+        root.setLevel(saved[1])
+
+    assert "I: Association Received" in storescp_log
+    assert "W: something is off" in storescp_log
+    assert "Association Received" not in run_log
+    assert "storescp: W: something is off" in run_log

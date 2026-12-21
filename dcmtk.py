@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import xml.etree.ElementTree as ET
 
 from tenacity import (
@@ -298,6 +299,7 @@ def move_study(
 
     env = _build_dcmtk_env()
     result = subprocess.run(cmd, capture_output=True, text=True, env=env)
+    logging.debug(f"movescu output for study {study_uid}:\n{result.stderr.rstrip()}")
 
     parsed_result = _parse_move_output(result.stderr, result.returncode)
 
@@ -322,6 +324,21 @@ def move_study(
         )
 
     return parsed_result
+
+
+def _log_storescp_output(stream):
+    """Copy storescp's output to the ``storescp`` logger, which
+    ``configure_run_logging`` writes to its own file. Warnings and errors also
+    go to the run log.
+    """
+    levels = {"W:": logging.WARNING, "E:": logging.ERROR, "F:": logging.ERROR}
+    storescp_log = logging.getLogger("storescp")
+    for line in stream:
+        line = line.rstrip()
+        level = levels.get(line[:2], logging.DEBUG)
+        storescp_log.log(level, line)
+        if level > logging.DEBUG:
+            logging.log(level, f"storescp: {line}")
 
 
 def start_storescp(port, output_dir, calling_aet=None):
@@ -365,11 +382,16 @@ def start_storescp(port, output_dir, calling_aet=None):
     env = _build_dcmtk_env()
     process = subprocess.Popen(
         cmd,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
         env=env,
         start_new_session=posix,
     )
+    threading.Thread(
+        target=_log_storescp_output, args=(process.stdout,), daemon=True
+    ).start()
     return process
 
 

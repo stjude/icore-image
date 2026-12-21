@@ -303,7 +303,10 @@ app.on('ready', async () => {
   }
   
   await killProcessesOnCtpPorts();
-  
+
+  // Inherited by the server and worker, which write it to each run log.
+  process.env.ICORE_VERSION = app.getVersion();
+
   if (isDev) {
     // Free port 8000 in case a previous dev server (or its autoreload child)
     // is still holding it, then start Django + worker with hot reload.
